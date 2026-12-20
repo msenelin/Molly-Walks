@@ -101,8 +101,8 @@
         <h2>Molly's Walk</h2>
         <p>Molly is out exploring the city. Keep her energy up. The further she gets, the faster it goes!</p>
         <div class="rules">
-          <b>SNIFF</b><span>Tap to collect points and investigate</span>
-          <b>JUMP</b><span>Tap to avoid obstacles and people</span>
+          <b>INVESTIGATE</b><span>Tap to sniff and collect points</span>
+          <b>AVOID</b><span>Tap to jump over hazards and people</span>
           <b>RULE</b><span>Every encounter needs your reaction</span>
         </div>
         <button class="go" id="startBtn" disabled>Loading…</button>
@@ -120,8 +120,8 @@
   </div>
 
   <div class="controls">
-    <button id="jumpBtn" type="button">JUMP<small>AVOID</small></button>
-    <button id="sniffBtn" type="button">SNIFF<small>COLLECT</small></button>
+    <button id="jumpBtn" type="button">AVOID<small>JUMP!</small></button>
+    <button id="sniffBtn" type="button">INVESTIGATE<small>SNIFF / COLLECT</small></button>
   </div>
 </div>
 
@@ -134,7 +134,7 @@
   var INK = '#2a1a14';
 
   /* ---------- assets ---------- */
-  var NAMES = ['molly-walk', 'molly-jump', 'molly-sniff', 'molly-bark', 'dog-friend', 'puddle', 'lady', 'lady-angry', 'child', 'child-cry', 'pigeons', 'squirrel', 'food', 'cafe', 'flowers', 'gameshop'];
+  var NAMES = ['molly-walk', 'molly-jump', 'molly-sniff', 'molly-bark', 'dog-friend', 'puddle', 'lady', 'lady-angry', 'child', 'child-cry', 'pigeons', 'squirrel', 'food', 'cafe', 'flowers', 'gameshop', 'cat', 'shepherd', 'bone', 'stick', 'burger'];
   var SP = {}, bg = new Image(), loaded = 0, assetsReady = false;
   var startBtn = document.getElementById('startBtn');
 
@@ -144,7 +144,7 @@
   }
   NAMES.forEach(function (n) {
     var im = new Image();
-    im.onload = im.onerror = function () { SP[n] = { img: im, w: (im.naturalWidth || 2) / 2, h: (im.naturalHeight || 2) / 2 }; onAsset(); };
+    im.onload = im.onerror = function () { var scale = n === 'lady' ? 0.68 : 0.5; SP[n] = { img: im, w: (im.naturalWidth || 2) * scale, h: (im.naturalHeight || 2) * scale }; onAsset(); };
     var fileMap = { pigeons: 'birds', food: 'street-food', flowers: 'flower-shop', gameshop: 'game-shop' };
     im.src = 'assets/' + (fileMap[n] || n) + '.png';
   });
@@ -154,7 +154,7 @@
   function rand(a, b) { return a + Math.random() * (b - a); }
   function ok(im) { return im && (im.tagName === 'CANVAS' || (im.complete && im.naturalWidth > 0)); }
 
-  /* ---------- drawn sprites (cat, shepherd, bone, stick, burger shop) ---------- */
+  /* ---------- supplementary illustrated sprites loaded from assets ---------- */
   function makeSprite(w, h, fn) {
     var cv = document.createElement('canvas'); cv.width = w * 2; cv.height = h * 2;
     var c = cv.getContext('2d'); c.scale(2, 2); c.lineJoin = 'round'; c.lineCap = 'round'; fn(c);
@@ -288,13 +288,7 @@
     poly(c, [[70, 45], [100, 45], [84, 52]], Y, 2.5);
     c.beginPath(); c.moveTo(66, 45); c.lineTo(134, 45); c.quadraticCurveTo(132, 56, 100, 56); c.quadraticCurveTo(68, 56, 66, 45); c.closePath(); fs(c, '#e8a248', 3.5);
   }
-  SP.cat = makeSprite(100, 92, drawCat);
-  SP['cat-angry'] = makeSprite(122, 104, drawCatAngry);
-  SP.shepherd = makeSprite(166, 126, function (c) { drawShepherd(c, false); });
-  SP['shepherd-angry'] = makeSprite(166, 126, function (c) { drawShepherd(c, true); });
-  SP.bone = makeSprite(78, 40, drawBone);
-  SP.stick = makeSprite(86, 34, drawStick);
-  SP.burger = makeSprite(200, 196, drawBurger);
+
 
   /* ---------- sound ---------- */
   var AU = { ctx: null, master: null, music: null, sfx: null, noise: null, on: true };
@@ -467,8 +461,8 @@
   function setControlMode(mode) {
     var jb = els.jump, sb = els.sniff;
     jb.classList.toggle('on', mode === 'jump'); sb.classList.toggle('on', mode === 'sniff');
-    jb.innerHTML = mode === 'jump' ? 'JUMP<small>NOW!</small>' : 'JUMP<small>AVOID</small>' ;
-    sb.innerHTML = mode === 'sniff' ? 'SNIFF<small>NOW!</small>' : 'SNIFF<small>COLLECT</small>' ;
+    jb.innerHTML = mode === 'jump' ? 'AVOID<small>NOW!</small>' : 'AVOID<small>JUMP!</small>' ;
+    sb.innerHTML = mode === 'sniff' ? 'INVESTIGATE<small>NOW!</small>' : 'INVESTIGATE<small>SNIFF / COLLECT</small>' ;
   }
   function handleAction(mode) {
     if (state !== 'play') return;
@@ -582,7 +576,7 @@
         if (t.fly) { t.ft += dt; if (t.ft > 0.9) { items.splice(i, 1); continue; } }
         if (t.x + t.w < -100 || t.x > W + 700) { items.splice(i, 1); continue; }
         if (t.resolved) continue;
-        var ty = t.type, inWindow = t.x < DX + 230 && t.x + t.w > DX + 30;
+        var ty = t.type, warningRange = ty === 'lady' ? 370 : 230, inWindow = t.x < DX + warningRange && t.x + t.w > DX + 30;
         var obstacle = ['puddle','lady','child','cat','shepherd'].indexOf(ty) >= 0;
         var pointsObject = ['food','bone','stick','pigeons','squirrel','friend','shop'].indexOf(ty) >= 0;
         if (inWindow && (obstacle || pointsObject)) {
