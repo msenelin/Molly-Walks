@@ -1,19 +1,16 @@
-# Molly's Walk
+# Molly Walks v0.5
 
-A portrait, mobile-friendly runner game. Molly the springer spaniel is out for a walk in the city: jump over puddles, people, cats and big dogs, grab treats, bones and sticks, chase squirrels and hold to sniff outside shops. The further you get, the faster it goes.
+A portrait mobile-friendly endless walk starring Molly.
 
-**Controls:** tap anywhere / Space / Up arrow to jump. Hold the Sniff button / Down arrow / S to sniff.
+## Controls
+- **JUMP**: avoid an approaching obstacle (puddle, person, cat or dog).
+- **SNIFF**: investigate or collect a point object (food, bone, stick, pigeons, squirrel, friend or shop).
+- The relevant button highlights when an encounter enters the interaction window. Every encounter requires a reaction; missed obstacles cost a heart, while missed point opportunities pass by.
 
-## Run it
+## Environments
+The route cycles through a bright city street, green park, autumn park and cool riverside/winter path palette.
 
-It is a static page with no build step.
+## Publish with GitHub Pages
+Upload `index.html`, `README.md`, and the complete `assets` folder to the repository root. In **Settings → Pages**, choose **Deploy from a branch**, branch `main`, folder `/ (root)`.
 
-- **Locally:** open `index.html` in a browser (or serve the folder, e.g. `python3 -m http.server`).
-- **GitHub Pages:** push these files to a repository, then go to Settings > Pages and choose the branch and the root folder.
-
-## Files
-
-- `index.html` - the whole game (HTML, CSS and JavaScript). Music and sound effects are generated in the browser with the Web Audio API, so there are no audio files.
-- `assets/` - sprite images and the street background.
-
-The cat, German shepherd, hamburger restaurant, bone and stick are drawn in code inside `index.html`.
+No build step is required.

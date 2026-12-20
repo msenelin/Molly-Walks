@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Molly's Walk</title>
+<title>Molly Walks</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap">
 <style>
   /* Layout: one full-height portrait stage (canvas + HUD pills + overlays) with a two-button thumb bar underneath. */
@@ -67,7 +67,9 @@
   .controls small { display: block; font-family: var(--font-body); font-weight: 800; font-size: .72rem; letter-spacing: .04em; opacity: .75; margin-top: 2px; }
   #jumpBtn { background: var(--yellow); }
   #sniffBtn { background: var(--blue); color: #fff; }
-  .controls button:active, .controls button.on { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); }
+  .controls button:active, .controls button.on { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); filter: brightness(1.12); }
+  .controls button.on { outline: 4px solid #fff; outline-offset: 2px; animation: pulse 0.55s infinite alternate; }
+  @keyframes pulse { from { filter:brightness(1); } to { filter:brightness(1.22); } }
   @media (max-height: 640px) { .controls button { min-height: 56px; font-size: 1.25rem; } .panel img { height: 78px; } .panel h2 { font-size: 1.6rem; } .panel .rules { font-size: .8rem; } }
   html { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
 </style>
@@ -76,12 +78,12 @@
 <body>
 <div class="app">
   <div class="stage" id="stage">
-    <canvas id="c" aria-label="Game screen: Molly the springer spaniel runs along a city sidewalk"></canvas>
+    <canvas id="c" aria-label="Molly runs through changing city and park environments"></canvas>
 
     <div class="hud">
       <div class="pill" id="hearts" aria-label="Energy"></div>
       <div class="pill"><span id="meters">0</span><small>m</small></div>
-      <div class="pill"><img src="assets/food.webp" alt="Treats"><span id="treats">0</span></div>
+      <div class="pill"><img src="assets/street-food.png" alt="Treats"><span id="treats">0</span></div>
       <div class="pill"><small>Sniffs</small><span id="sniffs">0</span></div>
     </div>
     <button class="mute" id="muteBtn" type="button" aria-label="Sound on" aria-pressed="false">
@@ -95,13 +97,13 @@
 
     <div class="overlay" id="ready">
       <div class="panel">
-        <img src="assets/molly-greet.webp" alt="Molly the springer spaniel waving a paw">
+        <img src="assets/molly-greet.png" alt="Molly the springer spaniel waving a paw">
         <h2>Molly's Walk</h2>
         <p>Molly is out exploring the city. Keep her energy up. The further she gets, the faster it goes!</p>
         <div class="rules">
-          <b>JUMP</b><span>Puddles, people, cats and big dogs</span>
-          <b>GRAB</b><span>Treats, bones, sticks and squirrels</span>
-          <b>HOLD</b><span>Sniff outside shops for a bonus</span>
+          <b>SNIFF</b><span>Tap to collect points and investigate</span>
+          <b>JUMP</b><span>Tap to avoid obstacles and people</span>
+          <b>RULE</b><span>Every encounter needs your reaction</span>
         </div>
         <button class="go" id="startBtn" disabled>Loading…</button>
       </div>
@@ -109,7 +111,7 @@
 
     <div class="overlay" id="over" hidden>
       <div class="panel">
-        <img src="assets/molly-bark.webp" alt="Molly barking">
+        <img src="assets/molly-bark.png" alt="Molly barking">
         <h2>Walk's over!</h2>
         <p id="overText"></p>
         <button class="go" id="againBtn">Walk again</button>
@@ -118,8 +120,8 @@
   </div>
 
   <div class="controls">
-    <button id="jumpBtn" type="button">JUMP<small>Tap anywhere, or Space</small></button>
-    <button id="sniffBtn" type="button">SNIFF<small>Hold, or ↓ / S</small></button>
+    <button id="jumpBtn" type="button">JUMP<small>AVOID</small></button>
+    <button id="sniffBtn" type="button">SNIFF<small>COLLECT</small></button>
   </div>
 </div>
 
@@ -143,10 +145,11 @@
   NAMES.forEach(function (n) {
     var im = new Image();
     im.onload = im.onerror = function () { SP[n] = { img: im, w: (im.naturalWidth || 2) / 2, h: (im.naturalHeight || 2) / 2 }; onAsset(); };
-    im.src = 'assets/' + n + '.webp';
+    var fileMap = { pigeons: 'birds', food: 'street-food', flowers: 'flower-shop', gameshop: 'game-shop' };
+    im.src = 'assets/' + (fileMap[n] || n) + '.png';
   });
   bg.onload = bg.onerror = onAsset;
-  bg.src = 'assets/city.jpg';
+  bg.src = 'assets/city-reference.jpg';
 
   function rand(a, b) { return a + Math.random() * (b - a); }
   function ok(im) { return im && (im.tagName === 'CANVAS' || (im.complete && im.naturalWidth > 0)); }
@@ -421,6 +424,7 @@
     jump: document.getElementById('jumpBtn'), sniff: document.getElementById('sniffBtn')
   };
   var state = 'ready';
+  var activeEvent = null, sceneIndex = 0, scenePulse = 0, sniffFlash = 0;
   var dist = 0, speed = 105, curBase = 240, h = 0, vy = 0, runT = 0, clock = 0, sniffTick = 0;
   var sniffing = false, hearts = 3, invuln = 0, hitT = 0, treats = 0, sniffs = 0, points = 0, best = 0;
   var items = [], popups = [], parts = [], gap = 520, sniffTarget = null, lastM = -1;
@@ -441,13 +445,13 @@
 
   function reset() {
     dist = 0; h = 0; vy = 0; hearts = 3; invuln = 0; hitT = 0; treats = 0; sniffs = 0; points = 0;
-    items = []; popups = []; parts = []; gap = 520; sniffing = false; sniffTarget = null; sniffTick = 0;
+    items = []; popups = []; parts = []; gap = 520; sniffing = false; sniffTarget = null; sniffTick = 0; activeEvent = null; sceneIndex = 0; setControlMode('');
     setSniffUI(false); updateHud();
   }
   function startGame() {
     if (!assetsReady) return;
     auInit(); auResume();
-    reset(); state = 'play'; els.ready.hidden = true; els.over.hidden = true;
+    reset(); state = 'play'; setControlMode(''); els.ready.hidden = true; els.over.hidden = true;
     sfx('start'); musicStart(); musicLevel(0.6);
   }
   function endGame() {
@@ -460,22 +464,43 @@
   }
 
   function jump() { if (state === 'play' && h <= 0.5) { vy = 1000; sfx('jump'); } }
+  function setControlMode(mode) {
+    var jb = els.jump, sb = els.sniff;
+    jb.classList.toggle('on', mode === 'jump'); sb.classList.toggle('on', mode === 'sniff');
+    jb.innerHTML = mode === 'jump' ? 'JUMP<small>NOW!</small>' : 'JUMP<small>AVOID</small>' ;
+    sb.innerHTML = mode === 'sniff' ? 'SNIFF<small>NOW!</small>' : 'SNIFF<small>COLLECT</small>' ;
+  }
+  function handleAction(mode) {
+    if (state !== 'play') return;
+    auInit(); auResume();
+    var t = activeEvent;
+    if (!t || t.resolved || t.required !== mode) { if (mode === 'jump') jump(); return; }
+    t.resolved = true; t.done = true;
+    if (mode === 'sniff') sniffFlash = 0.48;
+    if (mode === 'jump') {
+      jump();
+      if (t.type === 'puddle') { gain(8); popup(DX, GROUND - 180, 'Nice!', '#fff'); burst(t.x+t.w/2, GROUND-30, '#6cc3ff', 10, 180, 90); }
+      else { gain(12); sfx(t.type === 'lady' ? 'lady' : t.type === 'child' ? 'child' : t.type === 'cat' ? 'cat' : 'dog'); popup(DX, GROUND-180, 'Phew!', '#ffd166'); }
+      t.passed = true;
+    } else {
+      if (t.type === 'shop') { sniffs++; gain(25); sfx('sniffDone'); popup(DX, GROUND-205, t.shop.text, t.shop.color); burst(t.x+t.w/2, GROUND-120, t.shop.color, 14, 240, 100); }
+      else if (t.type === 'pigeons') { gain(10); sfx('flap'); t.fly = true; t.ft = 0; burst(t.x+t.w/2, GROUND-40, '#c9cbd6', 12, 220, 160); }
+      else if (t.type === 'squirrel') { gain(25); sfx('squirrel'); t.chased = true; t.vx = 950; popup(DX, GROUND-160, 'Found it!', '#ffd166'); }
+      else if (t.type === 'friend') { sfx('friend'); if (hearts < 3) hearts++; else gain(30); popup(DX, GROUND-160, 'Hello!', '#ff9aa2'); updateHud(); }
+      else { var cd = COLLECT[t.type]; if (cd) { treats++; gain(cd.pts); sfx(cd.snd); popup(DX, GROUND-t.hs-80, cd.text, cd.color); burst(t.x+t.w/2, GROUND-t.hs-25, '#ffc933', 12, 230, 80); updateHud(); } }
+    }
+    activeEvent = null; setControlMode('');
+  }
   function setSniffUI(v) { els.sniff.classList.toggle('on', !!v); }
   function setSniff(v) { sniffing = !!v && state === 'play'; setSniffUI(sniffing); }
 
   window.addEventListener('keydown', function (e) {
-    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
-      e.preventDefault();
-      if (state === 'play') { if (!e.repeat) jump(); }
-      else if (!(document.activeElement && document.activeElement.tagName === 'BUTTON')) startGame();
-    } else if (e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); setSniff(true); }
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); if (state === 'play') { if (!e.repeat) handleAction('jump'); } else if (!(document.activeElement && document.activeElement.tagName === 'BUTTON')) startGame(); }
+    else if (e.code === 'ArrowDown' || e.code === 'KeyS' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) handleAction('sniff'); }
   });
-  window.addEventListener('keyup', function (e) { if (e.code === 'ArrowDown' || e.code === 'KeyS') setSniff(false); });
-  els.jump.addEventListener('pointerdown', function (e) { e.preventDefault(); auInit(); auResume(); jump(); });
-  els.sniff.addEventListener('pointerdown', function (e) { e.preventDefault(); auInit(); auResume(); setSniff(true); });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (n) { els.sniff.addEventListener(n, function () { setSniff(false); }); });
+  els.jump.addEventListener('pointerdown', function (e) { e.preventDefault(); handleAction('jump'); });
+  els.sniff.addEventListener('pointerdown', function (e) { e.preventDefault(); handleAction('sniff'); });
   [els.jump, els.sniff].forEach(function (b) { b.addEventListener('contextmenu', function (e) { e.preventDefault(); }); });
-  stage.addEventListener('pointerdown', function (e) { if (state === 'play' && e.target === canvas) jump(); });
   startBtn.addEventListener('click', startGame);
   document.getElementById('againBtn').addEventListener('click', startGame);
 
@@ -537,100 +562,82 @@
     var playing = state === 'play';
     curBase = playing ? 240 + 460 * (1 - Math.exp(-dist / 30000)) : 105;
     var onGround = h <= 0.5 && vy <= 0;
-    var sn = playing && sniffing && onGround;
-    speed = curBase * (sn ? 0.28 : 1);
+    speed = curBase;
     var move = speed * dt;
     dist += move;
-    runT += dt * (sn ? 4 : 8 + speed * 0.012);
-
+    runT += dt * (8 + speed * 0.012);
+    sceneIndex = Math.floor(dist / 5200) % 4;
+    scenePulse += dt; sniffFlash = Math.max(0, sniffFlash - dt);
     if (playing) {
       var wasAir = h > 1;
       vy -= 2400 * dt; h += vy * dt;
       if (h < 0) { h = 0; vy = 0; if (wasAir) sfx('land'); }
       invuln = Math.max(0, invuln - dt); hitT = Math.max(0, hitT - dt);
       gap -= move; if (gap <= 0) spawn();
-      if (sn) { sniffTick -= dt; if (sniffTick <= 0) { sfx('sniff'); sniffTick = 0.17; } }
-
-      sniffTarget = null;
-      var dl = DX - 36, dr = DX + 36, top = h + 85;
+      activeEvent = null;
       for (var i = items.length - 1; i >= 0; i--) {
         var t = items[i];
         t.x -= move;
         if (t.vx) t.x += t.vx * dt;
         if (t.fly) { t.ft += dt; if (t.ft > 0.9) { items.splice(i, 1); continue; } }
-        if (t.x + t.w < -90 || t.x > W + 700) { items.splice(i, 1); continue; }
-        var ov, ty = t.type;
-        if (ty === 'puddle') {
-          ov = t.x + 30 < dr && t.x + t.w - 30 > dl;
-          if (ov && h < 16 && invuln <= 0) hit('Splash!', '#6cc3ff', 'splash');
-        } else if (ty === 'lady' && !t.done) {
-          ov = t.x + 26 < dr && t.x + t.w - 26 > dl;
-          if (ov && h < 112 && invuln <= 0) { t.done = true; swapSprite(t, 'lady-angry'); hit('Hey!', '#ff9aa2', 'lady'); }
-        } else if (ty === 'child' && !t.done) {
-          ov = t.x + 20 < dr && t.x + t.w - 20 > dl;
-          if (ov && h < 92 && invuln <= 0) { t.done = true; swapSprite(t, 'child-cry'); hit('Oh no!', '#7fd1ff', 'child'); }
-        } else if (ty === 'cat' && !t.done) {
-          ov = t.x + 24 < dr && t.x + t.w - 24 > dl;
-          if (ov && h < 58 && invuln <= 0) { t.done = true; swapSprite(t, 'cat-angry'); hit('Hiss!', '#f29a3d', 'cat'); }
-        } else if (ty === 'shepherd' && !t.done) {
-          ov = t.x + 28 < dr && t.x + t.w - 28 > dl;
-          if (ov && h < 92 && invuln <= 0) { t.done = true; swapSprite(t, 'shepherd-angry'); hit('Woof!', '#d9a066', 'dog'); }
-        } else if (ty === 'pigeons' && !t.fly) {
-          ov = t.x + 20 < dr && t.x + t.w - 20 > dl;
-          if (ov && h < 45) { t.fly = true; t.ft = 0; gain(10); sfx('flap'); popup(t.x + t.w / 2, GROUND - 110, 'Flap! +10', '#fff'); burst(t.x + t.w / 2, GROUND - 40, '#c9cbd6', 10, 220, 160); }
-        } else if (ty === 'squirrel' && !t.done) {
-          ov = t.x + 14 < dr && t.x + t.w - 14 > dl;
-          if (ov && h < 75) { t.done = true; t.vx = 950; gain(25); sfx('squirrel'); popup(DX + 20, GROUND - h - 150, 'Chase! +25', '#ffd166'); burst(t.x + t.w / 2, GROUND - 50, '#e6762f', 8, 200, 100); }
-        } else if (COLLECT[ty]) {
-          var cd = COLLECT[ty], hov = t.x + 10 < dr && t.x + t.w - 10 > dl;
-          if (hov && t.hs < top && t.hs + SP[t.sp].h > h) {
-            treats++; gain(cd.pts); updateHud(); sfx(cd.snd);
-            popup(t.x + t.w / 2, GROUND - t.hs - 80, cd.text, cd.color);
-            burst(t.x + t.w / 2, GROUND - t.hs - 25, '#ffc933', 10, 230, 80); items.splice(i, 1);
-          }
-        } else if (ty === 'friend' && !t.done) {
-          ov = t.x + 20 < dr && t.x + t.w - 20 > dl;
-          if (ov && h < 70) {
-            t.done = true; sfx('friend');
-            if (hearts < 3) { hearts++; popup(DX + 10, GROUND - h - 160, 'New friend! ♥ +1', '#ff9aa2'); }
-            else { gain(30); popup(DX + 10, GROUND - h - 160, 'New friend! +30', '#ff9aa2'); }
-            burst(t.x + t.w / 2, GROUND - 70, '#ff6b8b', 12, 230, 120); updateHud();
-          }
-        } else if (ty === 'shop' && !t.done) {
-          if (DX > t.x + 35 && DX < t.x + t.w - 35) {
-            sniffTarget = t;
-            if (sn) {
-              t.prog += dt / 0.9;
-              if (t.prog >= 1) {
-                t.done = true; sniffs++; gain(25); updateHud(); sfx('sniffDone');
-                popup(t.x + t.w / 2, GROUND - 205, t.shop.text, '#ffd166'); burst(t.x + t.w / 2, GROUND - 120, t.shop.color, 14, 240, 100);
-              }
-            }
-          }
+        if (t.x + t.w < -100 || t.x > W + 700) { items.splice(i, 1); continue; }
+        if (t.resolved) continue;
+        var ty = t.type, inWindow = t.x < DX + 230 && t.x + t.w > DX + 30;
+        var obstacle = ['puddle','lady','child','cat','shepherd'].indexOf(ty) >= 0;
+        var pointsObject = ['food','bone','stick','pigeons','squirrel','friend','shop'].indexOf(ty) >= 0;
+        if (inWindow && (obstacle || pointsObject)) {
+          t.required = obstacle ? 'jump' : 'sniff';
+          t.deadline = t.x < DX - 18;
+          if (!activeEvent || t.x < activeEvent.x) activeEvent = t;
         }
+        if (t.x + t.w < DX - 70 && !t.resolved) {
+          if (obstacle && invuln <= 0) {
+            t.resolved = true;
+            var safeHeight = ty === 'puddle' ? 16 : ty === 'lady' ? 112 : ty === 'child' ? 92 : ty === 'cat' ? 58 : 92;
+            if (h < safeHeight) {
+              if (ty === 'lady') { swapSprite(t, 'lady-angry'); hit('Hey!', '#ff9aa2', 'lady'); }
+              else if (ty === 'child') { swapSprite(t, 'child-cry'); hit('Oh no!', '#7fd1ff', 'child'); }
+              else if (ty === 'cat') { swapSprite(t, 'cat-angry'); hit('Hiss!', '#f29a3d', 'cat'); }
+              else if (ty === 'shepherd') { swapSprite(t, 'shepherd-angry'); hit('Woof!', '#d9a066', 'dog'); }
+              else hit('Splash!', '#6cc3ff', 'splash');
+            } else { gain(6); popup(DX, GROUND-170, 'Close one!', '#fff'); }
+          } else if (pointsObject) { t.resolved = true; }
+        }
+        if (ty === 'squirrel' && t.chased) { t.x += 120 * dt; }
       }
+      if (activeEvent && activeEvent.deadline) activeEvent = null;
+      setControlMode(activeEvent ? activeEvent.required : '');
       if (meters() !== lastM) { lastM = meters(); els.meters.textContent = lastM; }
     }
-
     for (var j = popups.length - 1; j >= 0; j--) { var p = popups[j]; p.life -= dt * 0.85; p.y -= 38 * dt; if (p.life <= 0) popups.splice(j, 1); }
-    for (var k = parts.length - 1; k >= 0; k--) {
-      var q = parts[k]; q.life -= dt; q.vy += 900 * dt; q.x += (q.vx - move * 0.6) * dt; q.y += q.vy * dt;
-      if (q.life <= 0) parts.splice(k, 1);
-    }
+    for (var k = parts.length - 1; k >= 0; k--) { var q = parts[k]; q.life -= dt; q.vy += 900 * dt; q.x += (q.vx - move * 0.6) * dt; q.y += q.vy * dt; if (q.life <= 0) parts.splice(k, 1); }
   }
 
   /* ---------- drawing ---------- */
   function drawBg() {
-    var g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#b4c2f0'); g.addColorStop(1, '#8d8aa4');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    if (!ok(bg)) return;
-    var iw = 1920 * bgS, off = dist * 0.5, k0 = Math.floor(off / iw);
-    for (var k = k0; k <= k0 + Math.ceil(W / iw) + 1; k++) {
-      var x = k * iw - off;
-      if (((k % 2) + 2) % 2 === 0) ctx.drawImage(bg, x, 0, iw + 1, H);
-      else { ctx.save(); ctx.translate(x + iw + 1, 0); ctx.scale(-1, 1); ctx.drawImage(bg, 0, 0, iw + 1, H); ctx.restore(); }
+    var palettes = [
+      ['#8ee8ff','#ffd0f0','#ff9d4d','#ff4f76'],
+      ['#7be0a4','#d9ff8a','#2e9b62','#146b58'],
+      ['#ffbd73','#ff7b82','#b84c68','#61385e'],
+      ['#8bd7ff','#e7f6ff','#4d9dce','#22608b']
+    ];
+    var p = palettes[sceneIndex], g = ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,p[0]); g.addColorStop(.58,p[1]); g.addColorStop(1,p[2]); ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+    if (sceneIndex === 0 && ok(bg)) {
+      var iw = 1920 * bgS, off = dist * 0.5, k0 = Math.floor(off / iw);
+      for (var k = k0; k <= k0 + Math.ceil(W / iw) + 1; k++) { var x = k * iw - off; if (((k % 2)+2)%2===0) ctx.drawImage(bg,x,0,iw+1,H); else {ctx.save();ctx.translate(x+iw+1,0);ctx.scale(-1,1);ctx.drawImage(bg,0,0,iw+1,H);ctx.restore();} }
+    } else {
+      // distant hills and a colourful layered tree line
+      ctx.fillStyle = p[3]; ctx.globalAlpha=.42; ctx.beginPath(); ctx.moveTo(0,GROUND-210); for(var hx=0;hx<=W+40;hx+=40) ctx.quadraticCurveTo(hx+20,GROUND-300-Math.sin(hx*.03+sceneIndex)*35,hx+40,GROUND-210); ctx.lineTo(W,GROUND);ctx.lineTo(0,GROUND);ctx.fill();ctx.globalAlpha=1;
+      for(var ti=-1;ti<9;ti++) { var tx=((ti*118-(dist*.28)%118)+W+118)% (W+118)-40, th=110+((ti*37+sceneIndex*23)%95); ctx.fillStyle=sceneIndex===2?'#8b4b42':(sceneIndex===3?'#287c9c':'#286e50'); ctx.fillRect(tx+34,GROUND-th+35,15,th); ctx.fillStyle=sceneIndex===2?['#ff6c54','#f4a340','#a94c68'][((ti%3)+3)%3]:['#37b96f','#1d995e','#6bcf68'][((ti%3)+3)%3]; ctx.beginPath();ctx.arc(tx+40,GROUND-th+22,48,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(tx+10,GROUND-th+52,30,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(tx+70,GROUND-th+52,30,0,Math.PI*2);ctx.fill(); }
+      // floating flowers / leaves / snow specks
+      for(var f=0;f<18;f++){var fx=(f*83-dist*.65%(W+100)+W+100)%(W+100), fy=120+(f*53%360)+Math.sin(clock*1.8+f)*9;ctx.fillStyle=sceneIndex===2?'#ffd35a':(sceneIndex===3?'#ffffff':['#ff4f9a','#ffe45c','#ffffff'][f%3]);ctx.beginPath();ctx.arc(fx,fy,3+(f%3),0,Math.PI*2);ctx.fill();}
     }
+    // foreground path changes tint by environment
+    var groundColors=[['#ffca69','#f27a52'],['#72c96b','#319b59'],['#e78a59','#a94c68'],['#b9dce8','#6aa9c5']][sceneIndex];
+    var gg=ctx.createLinearGradient(0,GROUND-25,0,H);gg.addColorStop(0,groundColors[0]);gg.addColorStop(1,groundColors[1]);ctx.fillStyle=gg;ctx.fillRect(0,GROUND-20,W,H-GROUND+20);
+    ctx.fillStyle='rgba(255,255,255,.2)'; for(var s=0;s<12;s++){var sx=(s*71-dist*1.2%(W+80)+W+80)%(W+80);ctx.fillRect(sx,GROUND+30+(s%4)*28,24,5);}
   }
+
   function shadow(cx, cy, rx, a) {
     ctx.fillStyle = 'rgba(42,26,20,' + a + ')'; ctx.beginPath(); ctx.ellipse(cx, cy, Math.max(4, rx), Math.max(2, rx * 0.16), 0, 0, Math.PI * 2); ctx.fill();
   }
@@ -650,7 +657,7 @@
   function drawShop(t) {
     var sp = SP[t.sp]; if (!sp || !ok(sp.img)) return;
     shadow(t.x + t.w / 2, GROUND + 6, t.w * 0.42, 0.25);
-    ctx.drawImage(sp.img, t.x, GROUND + 2 - sp.h, sp.w, sp.h);
+    ctx.save(); ctx.translate(t.x+sp.w/2, GROUND+2-sp.h/2+Math.sin(clock*2.5+t.x*.01)*2); ctx.rotate(Math.sin(clock*1.7+t.x*.01)*.012); ctx.drawImage(sp.img,-sp.w/2,-sp.h/2,sp.w,sp.h); ctx.restore();
     if (!t.done) scent(t);
   }
   function drawItem(t) {
@@ -669,16 +676,16 @@
     } else if (ty !== 'puddle') {
       shadow(x + t.w / 2, GROUND + 6, t.w * 0.4, 0.25);
     }
-    ctx.globalAlpha = a; ctx.drawImage(sp.img, x, y - sp.h, sp.w, sp.h); ctx.globalAlpha = 1;
+    var bob = (['cat','shepherd','bone','stick','burger'].indexOf(ty)>=0) ? Math.sin(clock*5 + x*.025)*3 : Math.sin(clock*3+x*.02)*1.5; var tilt = (ty==='stick' || ty==='bone') ? Math.sin(clock*4+x*.03)*0.07 : (ty==='cat' || ty==='shepherd') ? Math.sin(clock*2.8+x*.01)*0.025 : 0; ctx.save(); ctx.globalAlpha = a; ctx.translate(x+sp.w/2,y-sp.h/2+bob); ctx.rotate(tilt); ctx.drawImage(sp.img,-sp.w/2,-sp.h/2,sp.w,sp.h); ctx.restore(); ctx.globalAlpha = 1;
   }
   function drawDog() {
     var key = 'molly-walk', onG = h <= 1;
     if (state === 'over' || hitT > 0) key = 'molly-bark';
     else if (!onG) key = 'molly-jump';
-    else if (state === 'play' && sniffing) key = 'molly-sniff';
+    else if (state === 'play' && (sniffing || sniffFlash > 0)) key = 'molly-sniff';
     var sp = SP[key]; if (!sp || !ok(sp.img)) return;
     shadow(DX, GROUND + 6, 58 - Math.min(h, 200) * 0.12, 0.28 - Math.min(h, 200) * 0.0004);
-    var moving = key === 'molly-walk', bob = moving ? -Math.abs(Math.sin(runT)) * 7 : 0, tilt = moving ? Math.sin(runT) * 0.03 : 0;
+    var moving = key === 'molly-walk', bob = moving ? -Math.abs(Math.sin(runT)) * 9 : 0, tilt = moving ? Math.sin(runT) * 0.045 : (key==='molly-sniff' ? Math.sin(clock*5)*0.018 : 0);
     ctx.save();
     if (invuln > 0 && Math.floor(clock * 14) % 2 === 0) ctx.globalAlpha = 0.55;
     ctx.translate(DX, GROUND + 3 - h + bob); ctx.rotate(tilt);
