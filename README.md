@@ -1,27 +1,31 @@
-# Molly Walks v0.9
+# Molly Walks v1.1
 
 A portrait mobile-friendly endless walk starring Molly.
 
-## Controls
-- **AVOID**: jump over an approaching obstacle (puddle, person, cat or dog).
-- **INVESTIGATE**: sniff or collect a point object (food, bone, stick, pigeon, squirrel, friend or shop).
-- The relevant button highlights when an encounter enters the interaction window. Every encounter requires a reaction; missed obstacles cost a heart, while missed point opportunities pass by.
+## Encounter rules
+
+### Hazards
+- **Lady / child** — **AVOID** walks past safely. **INVESTIGATE** makes Molly greet them and awards 12 points. Doing nothing makes the lady angry or the child cry and costs one life.
+- **Cat / German shepherd** — **AVOID** walks past safely. **INVESTIGATE** or doing nothing triggers the cat's hiss or the shepherd's bark (with sound) and costs one life.
+- **Puddle** — **AVOID** makes Molly jump over it. Walking through it makes Molly soaked and costs one life.
+
+### Point opportunities
+- **Cafe / gameshop / burger stand / flower shop** — **INVESTIGATE** displays the matching scent label and awards 25 points.
+- **Pigeons / squirrel** — Walking past or pressing **AVOID** has no effect. **INVESTIGATE** awards points; Molly chases them and they flee.
+- **Bone / stick** — Walking past or pressing **AVOID** has no effect. **INVESTIGATE** makes Molly happy and awards points.
+- Other collectible food retains its existing **INVESTIGATE** reward.
+
+**AVOID is contextual:** it does not trigger a free/general jump. It only jumps for a puddle; for people, animals and point objects it means passing by.
+
+## Interface
+- Live bonus points are displayed in the HUD.
+- The AVOID hint changes to **WALK PAST!** or **JUMP NOW!** depending on the active hazard.
+- Shop scent labels: **🌸 Flowers!**, **🍦 Ice cream!** (the gameshop), **🍔 Burgers!**, and **☕ Coffee!**.
 
 ## Environments
 The route cycles through five colorful city-street panoramas in the same illustrated style.
 
 ## Publish with GitHub Pages
-Upload `index.html`, `README.md`, and the complete `assets` folder to the repository root. In **Settings → Pages**, choose **Deploy from a branch**, branch `main`, folder `/ (root)`.
+Upload `index.html`, `README.md`, `.nojekyll`, and the complete `assets` folder to the repository root. In **Settings → Pages**, choose **Deploy from a branch**, branch `main`, folder `/ (root)`.
 
 No build step is required.
-
-
-Additional illustrated assets: burger stand, cat, German shepherd, bone and stick are included in `assets/`.
-
-
-Version 0.9 changes
-- Every hazard and collectible is anchored to one shared ground baseline; transparent sprite padding is trimmed.
-- Cat and German shepherd each use one normal and one reaction sprite; bone and stick each use one single sprite.
-- The pigeon interaction uses a single grounded pigeon; it only flies after Molly investigates it.
-- Shop investigation popups read: 🌸 Flowers!, 🍦 Ice cream!, 🍔 Burgers!, and ☕ Coffee!. The Ice cream label belongs to the game/tobacco shop.
-- Added two city-street backgrounds, for five city scenes in total.

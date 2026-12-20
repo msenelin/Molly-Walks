@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Molly Walks</title>
+<title>Molly Walks v1.1</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap">
 <style>
   /* Layout: one full-height portrait stage (canvas + HUD pills + overlays) with a two-button thumb bar underneath. */
@@ -83,6 +83,7 @@
     <div class="hud">
       <div class="pill" id="hearts" aria-label="Energy"></div>
       <div class="pill"><span id="meters">0</span><small>m</small></div>
+      <div class="pill"><span aria-hidden="true">⭐</span><span id="points">0</span><small>pts</small></div>
       <div class="pill"><img src="assets/street-food.png" alt="Treats"><span id="treats">0</span></div>
       <div class="pill"><small>Sniffs</small><span id="sniffs">0</span></div>
     </div>
@@ -101,9 +102,9 @@
         <h2>Molly's Walk</h2>
         <p>Molly is out exploring the city. Keep her energy up. The further she gets, the faster it goes!</p>
         <div class="rules">
-          <b>INVESTIGATE</b><span>Tap to sniff and collect points</span>
-          <b>AVOID</b><span>Tap to jump over hazards and people</span>
-          <b>RULE</b><span>Every encounter needs your reaction</span>
+          <b>AVOID</b><span>Walk past people and animals; jump over puddles</span>
+          <b>INVESTIGATE</b><span>Greet people, chase wildlife, sniff and collect points</span>
+          <b>RULE</b><span>Some encounters are best left alone</span>
         </div>
         <button class="go" id="startBtn" disabled>Loading…</button>
       </div>
@@ -120,7 +121,7 @@
   </div>
 
   <div class="controls">
-    <button id="jumpBtn" type="button">AVOID<small>JUMP!</small></button>
+    <button id="jumpBtn" type="button">AVOID<small>WALK PAST / JUMP</small></button>
     <button id="sniffBtn" type="button">INVESTIGATE<small>SNIFF / COLLECT</small></button>
   </div>
 </div>
@@ -415,7 +416,7 @@
 
   /* ---------- state ---------- */
   var els = {
-    hearts: document.getElementById('hearts'), meters: document.getElementById('meters'),
+    hearts: document.getElementById('hearts'), meters: document.getElementById('meters'), points: document.getElementById('points'),
     treats: document.getElementById('treats'), sniffs: document.getElementById('sniffs'),
     ready: document.getElementById('ready'), over: document.getElementById('over'), overText: document.getElementById('overText'),
     jump: document.getElementById('jumpBtn'), sniff: document.getElementById('sniffBtn')
@@ -436,7 +437,7 @@
     var s = '';
     for (var i = 0; i < 3; i++) s += '<span class="' + (i < hearts ? '' : 'lost') + '">♥</span>';
     els.hearts.innerHTML = s;
-    els.treats.textContent = treats; els.sniffs.textContent = sniffs;
+    els.points.textContent = points; els.treats.textContent = treats; els.sniffs.textContent = sniffs;
     lastM = meters(); els.meters.textContent = lastM;
   }
   updateHud();
@@ -462,30 +463,97 @@
   }
 
   function jump() { if (state === 'play' && h <= 0.5) { vy = 1000; sfx('jump'); } }
-  function setControlMode(mode) {
+  function setControlMode(mode, eventType) {
     var jb = els.jump, sb = els.sniff;
     jb.classList.toggle('on', mode === 'jump'); sb.classList.toggle('on', mode === 'sniff');
-    jb.innerHTML = mode === 'jump' ? 'AVOID<small>NOW!</small>' : 'AVOID<small>JUMP!</small>' ;
-    sb.innerHTML = mode === 'sniff' ? 'INVESTIGATE<small>NOW!</small>' : 'INVESTIGATE<small>SNIFF / COLLECT</small>' ;
+    var avoidHint = mode === 'jump'
+      ? (eventType === 'puddle' ? 'JUMP NOW!' : 'WALK PAST!')
+      : 'WALK PAST / JUMP';
+    jb.innerHTML = 'AVOID<small>' + avoidHint + '</small>';
+    sb.innerHTML = mode === 'sniff' ? 'INVESTIGATE<small>NOW!</small>' : 'INVESTIGATE<small>SNIFF / COLLECT</small>';
   }
   function handleAction(mode) {
     if (state !== 'play') return;
     auInit(); auResume();
     var t = activeEvent;
-    if (!t || t.resolved || t.required !== mode) { if (mode === 'jump') jump(); return; }
-    t.resolved = true; t.done = true;
-    if (mode === 'sniff') sniffFlash = 0.48;
+    // AVOID is contextual, not a general jump button. With no active encounter it does nothing.
+    if (!t || t.resolved) return;
+
+    var ty = t.type;
+    var isPerson = ty === 'lady' || ty === 'child';
+    var isAnimalHazard = ty === 'cat' || ty === 'shepherd';
+    var isPuddle = ty === 'puddle';
+
+    // CHILD + LADY: walk past safely, or investigate to greet and earn points.
+    // Doing nothing until they pass causes the appropriate reaction and costs a life.
+    if (isPerson) {
+      if (mode === 'jump') {
+        t.resolved = true; t.done = true; t.passed = true;
+        activeEvent = null; setControlMode(''); return;
+      }
+      if (mode === 'sniff') {
+        t.resolved = true; t.done = true;
+        mollyAction = 'molly-greet'; mollyActionT = 0.9;
+        sfx('friend'); gain(12);
+        popup(DX, GROUND - 170, (ty === 'lady' ? 'Hello!' : 'Hi!') + ' +12', '#ff9aa2');
+        activeEvent = null; setControlMode(''); return;
+      }
+    }
+
+    // CAT + SHEPHERD: AVOID simply passes them. INVESTIGATE is unsafe, just like doing nothing.
+    if (isAnimalHazard) {
+      if (mode === 'jump') {
+        t.resolved = true; t.done = true; t.passed = true;
+        activeEvent = null; setControlMode(''); return;
+      }
+      if (mode === 'sniff') {
+        t.resolved = true; t.done = true;
+        if (ty === 'cat') { swapSprite(t, 'cat-alert'); hit('Hiss!', '#f29a3d', 'cat'); }
+        else { swapSprite(t, 'shepherd-angry'); hit('Woof!', '#d9a066', 'dog'); }
+        t.reaction = true; t.reactionT = 1.25;
+        activeEvent = null; setControlMode(''); return;
+      }
+    }
+
+    // PUDDLE: only AVOID works, and it performs a real jump. Passing it costs a life.
+    if (isPuddle) {
+      if (mode !== 'jump') return;
+      t.resolved = true; t.done = true;
+      jump(); mollyAction = 'molly-jump'; mollyActionT = 0.72;
+      popup(DX, GROUND - 180, 'Nice jump!', '#fff');
+      burst(t.x + t.w / 2, GROUND - 30, '#6cc3ff', 10, 180, 90);
+      activeEvent = null; setControlMode(''); return;
+    }
+
+    // ALL POINT OPPORTUNITIES: INVESTIGATE collects/rewards; AVOID simply walks past.
     if (mode === 'jump') {
-      jump();
-      if (t.type === 'puddle') { mollyAction = 'molly-jump'; mollyActionT = 0.72; gain(8); popup(DX, GROUND - 180, 'Nice!', '#fff'); burst(t.x+t.w/2, GROUND-30, '#6cc3ff', 10, 180, 90); }
-      else { mollyAction = (t.type === 'lady' || t.type === 'child') ? 'molly-greet' : 'molly-leash'; mollyActionT = 0.85; gain(12); popup(DX, GROUND-180, 'Phew!', '#ffd166'); }
-      t.passed = true;
+      t.resolved = true; t.done = true; t.passed = true;
+      activeEvent = null; setControlMode(''); return;
+    }
+    if (mode !== 'sniff') return;
+
+    t.resolved = true; t.done = true; sniffFlash = 0.48;
+    if (ty === 'shop') {
+      mollyAction = 'molly-sniff'; mollyActionT = 1.0; sniffs++; gain(25); sfx('sniffDone');
+      popup(DX, GROUND - 205, t.shop.label, t.shop.color);
+      burst(t.x + t.w / 2, GROUND - 120, t.shop.color, 14, 240, 100);
+    } else if (ty === 'pigeons') {
+      mollyAction = 'molly-leash'; mollyActionT = 0.75; gain(10); sfx('flap');
+      t.fly = true; t.ft = 0; burst(t.x + t.w / 2, GROUND - 40, '#c9cbd6', 12, 220, 160);
+    } else if (ty === 'squirrel') {
+      mollyAction = 'molly-leash'; mollyActionT = 1.0; gain(25); sfx('squirrel');
+      t.chased = true; t.vx = 950; popup(DX, GROUND - 160, 'Found it! +25', '#ffd166');
+    } else if (ty === 'friend') {
+      sfx('friend'); if (hearts < 3) hearts++; else gain(30);
+      popup(DX, GROUND - 160, 'Hello!', '#ff9aa2'); updateHud();
     } else {
-      if (t.type === 'shop') { mollyAction = 'molly-sniff'; mollyActionT = 1.0; sniffs++; gain(25); sfx('sniffDone'); popup(DX, GROUND-205, t.shop.label, t.shop.color); burst(t.x+t.w/2, GROUND-120, t.shop.color, 14, 240, 100); }
-      else if (t.type === 'pigeons') { mollyAction = 'molly-leash'; mollyActionT = 0.75; gain(10); sfx('flap'); t.fly = true; t.ft = 0; burst(t.x+t.w/2, GROUND-40, '#c9cbd6', 12, 220, 160); }
-      else if (t.type === 'squirrel') { mollyAction = 'molly-leash'; mollyActionT = 1.0; gain(25); sfx('squirrel'); t.chased = true; t.vx = 950; popup(DX, GROUND-160, 'Found it!', '#ffd166'); }
-      else if (t.type === 'friend') { sfx('friend'); if (hearts < 3) hearts++; else gain(30); popup(DX, GROUND-160, 'Hello!', '#ff9aa2'); updateHud(); }
-      else { var cd = COLLECT[t.type]; if (cd) { mollyAction = t.type === 'food' ? 'molly-sniff' : 'molly-greet'; mollyActionT = 0.8; treats++; gain(cd.pts); sfx(cd.snd); popup(DX, GROUND-t.hs-80, cd.text, cd.color); burst(t.x+t.w/2, GROUND-t.hs-25, '#ffc933', 12, 230, 80); updateHud(); } }
+      var cd = COLLECT[ty];
+      if (cd) {
+        mollyAction = ty === 'food' ? 'molly-sniff' : 'molly-greet'; mollyActionT = 0.8;
+        treats++; gain(cd.pts); sfx(cd.snd);
+        popup(DX, GROUND - t.hs - 80, cd.text, cd.color);
+        burst(t.x + t.w / 2, GROUND - t.hs - 25, '#ffc933', 12, 230, 80); updateHud();
+      }
     }
     activeEvent = null; setControlMode('');
   }
@@ -553,7 +621,7 @@
     burst(DX, GROUND - h - 30, color, 14, 260, 120);
     if (hearts <= 0) endGame();
   }
-  function gain(pts) { points += pts; }
+  function gain(pts) { points += pts; updateHud(); }
 
   function update(dt) {
     clock += dt;
@@ -595,22 +663,19 @@
         if (justPassed && !t.resolved) {
           t.resolved = true;
           if (obstacle) {
-            var safeHeight = ty === 'puddle' ? 16 : ty === 'lady' ? 112 : ty === 'child' ? 92 : ty === 'cat' ? 58 : 92;
-            if (h < safeHeight) {
-              // Always show the encounter's reaction. Invulnerability only suppresses repeat heart loss.
-              if (ty === 'lady') { swapSprite(t, 'lady-angry'); t.reaction = true; t.reactionT = 1.25; if (invuln <= 0) hit('Hey!', '#ff9aa2', 'lady'); }
-              else if (ty === 'child') { swapSprite(t, 'child-cry'); t.reaction = true; t.reactionT = 1.25; if (invuln <= 0) hit('Oh no!', '#7fd1ff', 'child'); }
-              else if (ty === 'cat') { swapSprite(t, 'cat-alert'); t.reaction = true; t.reactionT = 1.25; if (invuln <= 0) hit('Hiss!', '#f29a3d', 'cat'); }
-              else if (ty === 'shepherd') { swapSprite(t, 'shepherd-angry'); t.reaction = true; t.reactionT = 1.25; if (invuln <= 0) hit('Woof!', '#d9a066', 'dog'); }
-              else { t.reaction = true; t.reactionT = 1.0; t.splashing = true; burst(t.x+t.w/2, GROUND-20, '#6cc3ff', 24, 300, 180); if (invuln <= 0) hit('Splash!', '#6cc3ff', 'splash'); }
-            } else { gain(6); popup(DX, GROUND-170, 'Close one!', '#fff'); }
+            // No action: people react angrily/cry, animals hiss/bark, and puddles soak Molly.
+            if (ty === 'lady') { swapSprite(t, 'lady-angry'); t.reaction = true; t.reactionT = 1.25; if (invuln <= 0) hit('Hey!', '#ff9aa2', 'lady'); }
+            else if (ty === 'child') { swapSprite(t, 'child-cry'); t.reaction = true; t.reactionT = 1.25; if (invuln <= 0) hit('Oh no!', '#7fd1ff', 'child'); }
+            else if (ty === 'cat') { swapSprite(t, 'cat-alert'); t.reaction = true; t.reactionT = 1.25; if (invuln <= 0) hit('Hiss!', '#f29a3d', 'cat'); }
+            else if (ty === 'shepherd') { swapSprite(t, 'shepherd-angry'); t.reaction = true; t.reactionT = 1.25; if (invuln <= 0) hit('Woof!', '#d9a066', 'dog'); }
+            else { t.reaction = true; t.reactionT = 1.0; t.splashing = true; burst(t.x+t.w/2, GROUND-20, '#6cc3ff', 24, 300, 180); if (invuln <= 0) { burst(DX, GROUND - h - 45, '#6cc3ff', 18, 220, 100); hit('Soaked!', '#6cc3ff', 'splash'); } }
           }
           // Missed point opportunities simply pass by without awarding points.
         }
         if (ty === 'squirrel' && t.chased) { t.x += 120 * dt; }
       }
       if (activeEvent && activeEvent.resolved) activeEvent = null;
-      setControlMode(activeEvent ? activeEvent.required : '');
+      setControlMode(activeEvent ? activeEvent.required : '', activeEvent ? activeEvent.type : '');
       if (meters() !== lastM) { lastM = meters(); els.meters.textContent = lastM; }
     }
     for (var j = popups.length - 1; j >= 0; j--) { var p = popups[j]; p.life -= dt * 0.85; p.y -= 38 * dt; if (p.life <= 0) popups.splice(j, 1); }
