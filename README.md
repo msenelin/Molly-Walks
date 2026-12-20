@@ -1,29 +1,19 @@
-# Molly Walks
+# Molly's Walk
 
-A portrait-format, mobile-first cartoon dog-walking game. Molly encounters visual distractions along a colorful city street. Every event needs a quick player reaction.
+A portrait, mobile-friendly runner game. Molly the springer spaniel is out for a walk in the city: jump over puddles, people, cats and big dogs, grab treats, bones and sticks, chase squirrels and hold to sniff outside shops. The further you get, the faster it goes.
 
-## Controls
+**Controls:** tap anywhere / Space / Up arrow to jump. Hold the Sniff button / Down arrow / S to sniff.
 
-Use the large hand-and-leash button beneath the game:
+## Run it
 
-- **1 tap:** hold the leash.
-- **2 taps:** distract Molly with a treat.
-- **4 quick taps:** say “NO!” — leash and treat together.
+It is a static page with no build step.
 
-The event timer runs while an obstacle is active. If the player does nothing, Molly makes her own choice: she may eat street food, chase a squirrel, bark at birds, jump up at a passer-by, or startle a child.
+- **Locally:** open `index.html` in a browser (or serve the folder, e.g. `python3 -m http.server`).
+- **GitHub Pages:** push these files to a repository, then go to Settings > Pages and choose the branch and the root folder.
 
-## Sound
+## Files
 
-Sound effects are generated in the browser with the Web Audio API. The game includes Molly's barks, an angry reaction, a crying reaction, tummy rumbles, and reward sounds. Tap the speaker icon to mute or unmute.
+- `index.html` - the whole game (HTML, CSS and JavaScript). Music and sound effects are generated in the browser with the Web Audio API, so there are no audio files.
+- `assets/` - sprite images and the street background.
 
-## Run locally
-
-Open `index.html` in a browser. For local testing, a simple static server is recommended because browsers may restrict some file-based asset loading.
-
-## Publish with GitHub Pages
-
-1. Upload `index.html`, `README.md`, `.nojekyll`, and the complete `assets/` folder to the repository root.
-2. In **Settings → Pages**, choose **Deploy from a branch**.
-3. Select branch `main` and folder `/ (root)`, then save.
-
-The game is designed for a narrow, portrait mobile screen. No build step or external library is required.
+The cat, German shepherd, hamburger restaurant, bone and stick are drawn in code inside `index.html`.
