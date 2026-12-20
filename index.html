@@ -134,13 +134,13 @@
   var INK = '#2a1a14';
 
   /* ---------- assets ---------- */
-  var NAMES = ['molly-walk', 'molly-jump', 'molly-sniff', 'molly-bark', 'dog-friend', 'puddle', 'lady', 'lady-angry', 'child', 'child-cry', 'pigeons', 'squirrel', 'food', 'cafe', 'flowers', 'gameshop', 'cat', 'shepherd', 'bone', 'stick', 'burger'];
-  var SP = {}, bg = new Image(), loaded = 0, assetsReady = false;
+  var NAMES = ['molly-walk', 'molly-jump', 'molly-sniff', 'molly-bark', 'dog-friend', 'puddle', 'lady', 'lady-angry', 'child', 'child-cry', 'pigeons', 'squirrel', 'food', 'cafe', 'flowers', 'gameshop', 'cat', 'cat-alert', 'shepherd', 'shepherd-angry', 'bone', 'stick', 'burger'];
+  var SP = {}, bg = new Image(), bg2 = new Image(), bg3 = new Image(), loaded = 0, assetsReady = false;
   var startBtn = document.getElementById('startBtn');
 
   function onAsset() {
     loaded++;
-    if (loaded >= NAMES.length + 1) { assetsReady = true; startBtn.disabled = false; startBtn.textContent = "Let's go!"; }
+    if (loaded >= NAMES.length + 3) { assetsReady = true; startBtn.disabled = false; startBtn.textContent = "Let's go!"; }
   }
   NAMES.forEach(function (n) {
     var im = new Image();
@@ -150,6 +150,7 @@
   });
   bg.onload = bg.onerror = onAsset;
   bg.src = 'assets/city-reference.jpg';
+  [bg2, bg3].forEach(function(im, i){ im.onload = im.onerror = onAsset; im.src = 'assets/city-street-' + (i+2) + '.png'; });
 
   function rand(a, b) { return a + Math.random() * (b - a); }
   function ok(im) { return im && (im.tagName === 'CANVAS' || (im.complete && im.naturalWidth > 0)); }
@@ -246,8 +247,6 @@
     }
   }
   // Distinct reaction sprites for hazards: these are canvas illustrations so they always load with the game.
-  SP['cat-angry'] = makeSprite(132, 132, drawCatAngry);
-  SP['shepherd-angry'] = makeSprite(170, 140, function (c) { drawShepherd(c, true); });
 
   function drawBone(c) {
     var F = '#fffdf6';
@@ -527,8 +526,8 @@
   function spawn() {
     var type = pick(), t = { type: type, x: W + 90, hs: 0 };
     if (type === 'squirrel') { t.sp = 'squirrel'; t.vx = 150; }
-    else if (type === 'food') { t.sp = 'food'; t.hs = Math.random() < 0.5 ? 6 : 150; }
-    else if (type === 'bone' || type === 'stick') { t.sp = type; t.hs = [6, 6, 100, 160][Math.floor(Math.random() * 4)]; }
+    else if (type === 'food') { t.sp = 'food'; t.hs = 0; }
+    else if (type === 'bone' || type === 'stick') { t.sp = type; t.hs = 0; }
     else if (type === 'friend') t.sp = 'dog-friend';
     else if (type === 'shop') { var s = SHOPS[Math.floor(Math.random() * SHOPS.length)]; t.sp = s.sp; t.shop = s; t.prog = 0; }
     else t.sp = type;
@@ -565,7 +564,7 @@
     var move = speed * dt;
     dist += move;
     runT += dt * (8 + speed * 0.012);
-    sceneIndex = Math.floor(dist / 5200) % 4;
+    sceneIndex = Math.floor(dist / 5200) % 5;
     scenePulse += dt; sniffFlash = Math.max(0, sniffFlash - dt);
     if (mollyActionT > 0) { mollyActionT = Math.max(0, mollyActionT - dt); if (!mollyActionT) mollyAction = ''; }
     if (playing) {
@@ -598,7 +597,7 @@
             if (h < safeHeight) {
               if (ty === 'lady') { swapSprite(t, 'lady-angry'); t.reaction = true; t.reactionT = 1.25; hit('Hey!', '#ff9aa2', 'lady'); }
               else if (ty === 'child') { swapSprite(t, 'child-cry'); t.reaction = true; t.reactionT = 1.25; hit('Oh no!', '#7fd1ff', 'child'); }
-              else if (ty === 'cat') { swapSprite(t, 'cat-angry'); t.reaction = true; t.reactionT = 1.25; hit('Hiss!', '#f29a3d', 'cat'); }
+              else if (ty === 'cat') { swapSprite(t, 'cat-alert'); t.reaction = true; t.reactionT = 1.25; hit('Hiss!', '#f29a3d', 'cat'); }
               else if (ty === 'shepherd') { swapSprite(t, 'shepherd-angry'); t.reaction = true; t.reactionT = 1.25; hit('Woof!', '#d9a066', 'dog'); }
               else { t.reaction = true; t.reactionT = 1.0; t.splashing = true; burst(t.x+t.w/2, GROUND-20, '#6cc3ff', 24, 300, 180); hit('Splash!', '#6cc3ff', 'splash'); }
             } else { gain(6); popup(DX, GROUND-170, 'Close one!', '#fff'); }
@@ -622,10 +621,11 @@
       ['#ffbd73','#ff7b82','#b84c68','#61385e'],
       ['#8bd7ff','#e7f6ff','#4d9dce','#22608b']
     ];
-    var p = palettes[sceneIndex], g = ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,p[0]); g.addColorStop(.58,p[1]); g.addColorStop(1,p[2]); ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
-    if (sceneIndex === 0 && ok(bg)) {
-      var iw = 1920 * bgS, off = dist * 0.5, k0 = Math.floor(off / iw);
-      for (var k = k0; k <= k0 + Math.ceil(W / iw) + 1; k++) { var x = k * iw - off; if (((k % 2)+2)%2===0) ctx.drawImage(bg,x,0,iw+1,H); else {ctx.save();ctx.translate(x+iw+1,0);ctx.scale(-1,1);ctx.drawImage(bg,0,0,iw+1,H);ctx.restore();} }
+    var p = palettes[sceneIndex % palettes.length], g = ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,p[0]); g.addColorStop(.58,p[1]); g.addColorStop(1,p[2]); ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+    var cityBg = sceneIndex === 0 ? bg : (sceneIndex === 1 ? bg2 : (sceneIndex === 2 ? bg3 : null));
+    if (cityBg && ok(cityBg)) {
+      var iw = cityBg.naturalWidth * bgS, off = dist * 0.5, k0 = Math.floor(off / iw);
+      for (var k = k0; k <= k0 + Math.ceil(W / iw) + 1; k++) { var x = k * iw - off; if (((k % 2)+2)%2===0) ctx.drawImage(cityBg,x,0,iw+1,H); else {ctx.save();ctx.translate(x+iw+1,0);ctx.scale(-1,1);ctx.drawImage(cityBg,0,0,iw+1,H);ctx.restore();} }
     } else {
       // distant hills and a colourful layered tree line
       ctx.fillStyle = p[3]; ctx.globalAlpha=.42; ctx.beginPath(); ctx.moveTo(0,GROUND-210); for(var hx=0;hx<=W+40;hx+=40) ctx.quadraticCurveTo(hx+20,GROUND-300-Math.sin(hx*.03+sceneIndex)*35,hx+40,GROUND-210); ctx.lineTo(W,GROUND);ctx.lineTo(0,GROUND);ctx.fill();ctx.globalAlpha=1;
@@ -634,7 +634,7 @@
       for(var f=0;f<18;f++){var fx=(f*83-dist*.65%(W+100)+W+100)%(W+100), fy=120+(f*53%360)+Math.sin(clock*1.8+f)*9;ctx.fillStyle=sceneIndex===2?'#ffd35a':(sceneIndex===3?'#ffffff':['#ff4f9a','#ffe45c','#ffffff'][f%3]);ctx.beginPath();ctx.arc(fx,fy,3+(f%3),0,Math.PI*2);ctx.fill();}
     }
     // foreground path changes tint by environment
-    var groundColors=[['#ffca69','#f27a52'],['#72c96b','#319b59'],['#e78a59','#a94c68'],['#b9dce8','#6aa9c5']][sceneIndex];
+    var groundColors=[['#ffca69','#f27a52'],['#72c96b','#319b59'],['#e78a59','#a94c68'],['#b9dce8','#6aa9c5']][sceneIndex % 4];
     var gg=ctx.createLinearGradient(0,GROUND-25,0,H);gg.addColorStop(0,groundColors[0]);gg.addColorStop(1,groundColors[1]);ctx.fillStyle=gg;ctx.fillRect(0,GROUND-20,W,H-GROUND+20);
     ctx.fillStyle='rgba(255,255,255,.2)'; for(var s=0;s<12;s++){var sx=(s*71-dist*1.2%(W+80)+W+80)%(W+80);ctx.fillRect(sx,GROUND+30+(s%4)*28,24,5);}
   }
@@ -666,8 +666,8 @@
     var y = GROUND + (t.type === 'puddle' ? 10 : 3), x = t.x, a = 1, ty = t.type;
     if (ty === 'puddle' && t.splashing) { ctx.save(); ctx.strokeStyle = '#dff8ff'; ctx.lineWidth = 7; ctx.beginPath(); ctx.ellipse(x + t.w/2, GROUND-5, 28 + Math.sin(clock*18)*12, 8 + Math.sin(clock*18)*3, 0, 0, Math.PI*2); ctx.stroke(); ctx.restore(); }
     if (ty === 'food' || ty === 'bone' || ty === 'stick') {
-      var fl = t.hs > 20;
-      y = GROUND - t.hs + 4 + Math.sin(clock * 4 + t.x * 0.02) * (fl ? 5 : 1.5);
+      var fl = false;
+      y = GROUND - t.hs + 4;
       shadow(x + t.w / 2, GROUND + 6, t.w * (fl ? 0.28 : 0.4), fl ? 0.16 : 0.25);
     } else if (ty === 'pigeons') {
       if (t.fly) { a = Math.max(0, 1 - t.ft / 0.9); y -= t.ft * 300; x += t.ft * 60; }
@@ -678,7 +678,7 @@
     } else if (ty !== 'puddle') {
       shadow(x + t.w / 2, GROUND + 6, t.w * 0.4, 0.25);
     }
-    var groundedHazard = ['puddle','lady','child','cat','shepherd'].indexOf(ty) >= 0; var bob = groundedHazard ? 0 : (['bone','stick','burger'].indexOf(ty)>=0) ? Math.sin(clock*5 + x*.025)*3 : Math.sin(clock*3+x*.02)*1.5; var tilt = (ty==='stick' || ty==='bone') ? Math.sin(clock*4+x*.03)*0.07 : (ty==='cat' || ty==='shepherd') ? Math.sin(clock*2.8+x*.01)*0.025 : 0; ctx.save(); ctx.globalAlpha = a; ctx.translate(x+sp.w/2,y-sp.h/2+bob); ctx.rotate(tilt); ctx.drawImage(sp.img,-sp.w/2,-sp.h/2,sp.w,sp.h); ctx.restore(); ctx.globalAlpha = 1;
+    var groundedHazard = ['puddle','lady','child','cat','shepherd'].indexOf(ty) >= 0; var bob = (groundedHazard || ['bone','stick','food','burger','squirrel','pigeons'].indexOf(ty)>=0) ? 0 : Math.sin(clock*3+x*.02)*1.5; var tilt = 0; ctx.save(); ctx.globalAlpha = a; ctx.translate(x+sp.w/2,y-sp.h/2+bob); ctx.rotate(tilt); ctx.drawImage(sp.img,-sp.w/2,-sp.h/2,sp.w,sp.h); ctx.restore(); ctx.globalAlpha = 1;
   }
   function drawDog() {
     var key = 'molly-walk', onG = h <= 1;
