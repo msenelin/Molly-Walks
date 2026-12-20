@@ -245,6 +245,10 @@
       c.beginPath(); c.moveTo(6, 57); c.quadraticCurveTo(18, 61, 29, 54); stroke2(c, INK, 2.6);
     }
   }
+  // Distinct reaction sprites for hazards: these are canvas illustrations so they always load with the game.
+  SP['cat-angry'] = makeSprite(132, 132, drawCatAngry);
+  SP['shepherd-angry'] = makeSprite(170, 140, function (c) { drawShepherd(c, true); });
+
   function drawBone(c) {
     var F = '#fffdf6';
     function shapes() {
@@ -420,6 +424,7 @@
   var state = 'ready';
   var activeEvent = null, sceneIndex = 0, scenePulse = 0, sniffFlash = 0;
   var dist = 0, speed = 105, curBase = 240, h = 0, vy = 0, runT = 0, clock = 0, sniffTick = 0;
+  var mollyAction = '', mollyActionT = 0;
   var sniffing = false, hearts = 3, invuln = 0, hitT = 0, treats = 0, sniffs = 0, points = 0, best = 0;
   var items = [], popups = [], parts = [], gap = 520, sniffTarget = null, lastM = -1;
 
@@ -438,7 +443,7 @@
   updateHud();
 
   function reset() {
-    dist = 0; h = 0; vy = 0; hearts = 3; invuln = 0; hitT = 0; treats = 0; sniffs = 0; points = 0;
+    dist = 0; h = 0; vy = 0; mollyAction = ''; mollyActionT = 0; hearts = 3; invuln = 0; hitT = 0; treats = 0; sniffs = 0; points = 0;
     items = []; popups = []; parts = []; gap = 520; sniffing = false; sniffTarget = null; sniffTick = 0; activeEvent = null; sceneIndex = 0; setControlMode('');
     setSniffUI(false); updateHud();
   }
@@ -473,15 +478,15 @@
     if (mode === 'sniff') sniffFlash = 0.48;
     if (mode === 'jump') {
       jump();
-      if (t.type === 'puddle') { gain(8); popup(DX, GROUND - 180, 'Nice!', '#fff'); burst(t.x+t.w/2, GROUND-30, '#6cc3ff', 10, 180, 90); }
-      else { gain(12); sfx(t.type === 'lady' ? 'lady' : t.type === 'child' ? 'child' : t.type === 'cat' ? 'cat' : 'dog'); popup(DX, GROUND-180, 'Phew!', '#ffd166'); }
+      if (t.type === 'puddle') { mollyAction = 'molly-jump'; mollyActionT = 0.72; gain(8); popup(DX, GROUND - 180, 'Nice!', '#fff'); burst(t.x+t.w/2, GROUND-30, '#6cc3ff', 10, 180, 90); }
+      else { mollyAction = (t.type === 'lady' || t.type === 'child') ? 'molly-greet' : 'molly-leash'; mollyActionT = 0.85; gain(12); popup(DX, GROUND-180, 'Phew!', '#ffd166'); }
       t.passed = true;
     } else {
-      if (t.type === 'shop') { sniffs++; gain(25); sfx('sniffDone'); popup(DX, GROUND-205, t.shop.text, t.shop.color); burst(t.x+t.w/2, GROUND-120, t.shop.color, 14, 240, 100); }
-      else if (t.type === 'pigeons') { gain(10); sfx('flap'); t.fly = true; t.ft = 0; burst(t.x+t.w/2, GROUND-40, '#c9cbd6', 12, 220, 160); }
-      else if (t.type === 'squirrel') { gain(25); sfx('squirrel'); t.chased = true; t.vx = 950; popup(DX, GROUND-160, 'Found it!', '#ffd166'); }
+      if (t.type === 'shop') { mollyAction = 'molly-sniff'; mollyActionT = 1.0; sniffs++; gain(25); sfx('sniffDone'); popup(DX, GROUND-205, 'New scent registered!', t.shop.color); burst(t.x+t.w/2, GROUND-120, t.shop.color, 14, 240, 100); }
+      else if (t.type === 'pigeons') { mollyAction = 'molly-leash'; mollyActionT = 0.75; gain(10); sfx('flap'); t.fly = true; t.ft = 0; burst(t.x+t.w/2, GROUND-40, '#c9cbd6', 12, 220, 160); }
+      else if (t.type === 'squirrel') { mollyAction = 'molly-leash'; mollyActionT = 1.0; gain(25); sfx('squirrel'); t.chased = true; t.vx = 950; popup(DX, GROUND-160, 'Found it!', '#ffd166'); }
       else if (t.type === 'friend') { sfx('friend'); if (hearts < 3) hearts++; else gain(30); popup(DX, GROUND-160, 'Hello!', '#ff9aa2'); updateHud(); }
-      else { var cd = COLLECT[t.type]; if (cd) { treats++; gain(cd.pts); sfx(cd.snd); popup(DX, GROUND-t.hs-80, cd.text, cd.color); burst(t.x+t.w/2, GROUND-t.hs-25, '#ffc933', 12, 230, 80); updateHud(); } }
+      else { var cd = COLLECT[t.type]; if (cd) { mollyAction = t.type === 'food' ? 'molly-sniff' : 'molly-greet'; mollyActionT = 0.8; treats++; gain(cd.pts); sfx(cd.snd); popup(DX, GROUND-t.hs-80, cd.text, cd.color); burst(t.x+t.w/2, GROUND-t.hs-25, '#ffc933', 12, 230, 80); updateHud(); } }
     }
     activeEvent = null; setControlMode('');
   }
@@ -562,6 +567,7 @@
     runT += dt * (8 + speed * 0.012);
     sceneIndex = Math.floor(dist / 5200) % 4;
     scenePulse += dt; sniffFlash = Math.max(0, sniffFlash - dt);
+    if (mollyActionT > 0) { mollyActionT = Math.max(0, mollyActionT - dt); if (!mollyActionT) mollyAction = ''; }
     if (playing) {
       var wasAir = h > 1;
       vy -= 2400 * dt; h += vy * dt;
@@ -574,6 +580,7 @@
         t.x -= move;
         if (t.vx) t.x += t.vx * dt;
         if (t.fly) { t.ft += dt; if (t.ft > 0.9) { items.splice(i, 1); continue; } }
+        if (t.reaction) { t.reactionT -= dt; if (t.reactionT <= 0) { items.splice(i, 1); continue; } }
         if (t.x + t.w < -100 || t.x > W + 700) { items.splice(i, 1); continue; }
         if (t.resolved) continue;
         var ty = t.type, warningRange = ty === 'lady' ? 370 : 230, inWindow = t.x < DX + warningRange && t.x + t.w > DX + 30;
@@ -589,11 +596,11 @@
             t.resolved = true;
             var safeHeight = ty === 'puddle' ? 16 : ty === 'lady' ? 112 : ty === 'child' ? 92 : ty === 'cat' ? 58 : 92;
             if (h < safeHeight) {
-              if (ty === 'lady') { swapSprite(t, 'lady-angry'); hit('Hey!', '#ff9aa2', 'lady'); }
-              else if (ty === 'child') { swapSprite(t, 'child-cry'); hit('Oh no!', '#7fd1ff', 'child'); }
-              else if (ty === 'cat') { swapSprite(t, 'cat-angry'); hit('Hiss!', '#f29a3d', 'cat'); }
-              else if (ty === 'shepherd') { swapSprite(t, 'shepherd-angry'); hit('Woof!', '#d9a066', 'dog'); }
-              else hit('Splash!', '#6cc3ff', 'splash');
+              if (ty === 'lady') { swapSprite(t, 'lady-angry'); t.reaction = true; t.reactionT = 1.25; hit('Hey!', '#ff9aa2', 'lady'); }
+              else if (ty === 'child') { swapSprite(t, 'child-cry'); t.reaction = true; t.reactionT = 1.25; hit('Oh no!', '#7fd1ff', 'child'); }
+              else if (ty === 'cat') { swapSprite(t, 'cat-angry'); t.reaction = true; t.reactionT = 1.25; hit('Hiss!', '#f29a3d', 'cat'); }
+              else if (ty === 'shepherd') { swapSprite(t, 'shepherd-angry'); t.reaction = true; t.reactionT = 1.25; hit('Woof!', '#d9a066', 'dog'); }
+              else { t.reaction = true; t.reactionT = 1.0; t.splashing = true; burst(t.x+t.w/2, GROUND-20, '#6cc3ff', 24, 300, 180); hit('Splash!', '#6cc3ff', 'splash'); }
             } else { gain(6); popup(DX, GROUND-170, 'Close one!', '#fff'); }
           } else if (pointsObject) { t.resolved = true; }
         }
@@ -657,6 +664,7 @@
   function drawItem(t) {
     var sp = SP[t.sp]; if (!sp || !ok(sp.img)) return;
     var y = GROUND + (t.type === 'puddle' ? 10 : 3), x = t.x, a = 1, ty = t.type;
+    if (ty === 'puddle' && t.splashing) { ctx.save(); ctx.strokeStyle = '#dff8ff'; ctx.lineWidth = 7; ctx.beginPath(); ctx.ellipse(x + t.w/2, GROUND-5, 28 + Math.sin(clock*18)*12, 8 + Math.sin(clock*18)*3, 0, 0, Math.PI*2); ctx.stroke(); ctx.restore(); }
     if (ty === 'food' || ty === 'bone' || ty === 'stick') {
       var fl = t.hs > 20;
       y = GROUND - t.hs + 4 + Math.sin(clock * 4 + t.x * 0.02) * (fl ? 5 : 1.5);
@@ -670,11 +678,12 @@
     } else if (ty !== 'puddle') {
       shadow(x + t.w / 2, GROUND + 6, t.w * 0.4, 0.25);
     }
-    var bob = (['cat','shepherd','bone','stick','burger'].indexOf(ty)>=0) ? Math.sin(clock*5 + x*.025)*3 : Math.sin(clock*3+x*.02)*1.5; var tilt = (ty==='stick' || ty==='bone') ? Math.sin(clock*4+x*.03)*0.07 : (ty==='cat' || ty==='shepherd') ? Math.sin(clock*2.8+x*.01)*0.025 : 0; ctx.save(); ctx.globalAlpha = a; ctx.translate(x+sp.w/2,y-sp.h/2+bob); ctx.rotate(tilt); ctx.drawImage(sp.img,-sp.w/2,-sp.h/2,sp.w,sp.h); ctx.restore(); ctx.globalAlpha = 1;
+    var groundedHazard = ['puddle','lady','child','cat','shepherd'].indexOf(ty) >= 0; var bob = groundedHazard ? 0 : (['bone','stick','burger'].indexOf(ty)>=0) ? Math.sin(clock*5 + x*.025)*3 : Math.sin(clock*3+x*.02)*1.5; var tilt = (ty==='stick' || ty==='bone') ? Math.sin(clock*4+x*.03)*0.07 : (ty==='cat' || ty==='shepherd') ? Math.sin(clock*2.8+x*.01)*0.025 : 0; ctx.save(); ctx.globalAlpha = a; ctx.translate(x+sp.w/2,y-sp.h/2+bob); ctx.rotate(tilt); ctx.drawImage(sp.img,-sp.w/2,-sp.h/2,sp.w,sp.h); ctx.restore(); ctx.globalAlpha = 1;
   }
   function drawDog() {
     var key = 'molly-walk', onG = h <= 1;
     if (state === 'over' || hitT > 0) key = 'molly-bark';
+    else if (mollyActionT > 0 && SP[mollyAction]) key = mollyAction;
     else if (!onG) key = 'molly-jump';
     else if (state === 'play' && (sniffing || sniffFlash > 0)) key = 'molly-sniff';
     var sp = SP[key]; if (!sp || !ok(sp.img)) return;
