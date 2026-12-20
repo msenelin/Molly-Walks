@@ -135,22 +135,22 @@
 
   /* ---------- assets ---------- */
   var NAMES = ['molly-walk', 'molly-jump', 'molly-sniff', 'molly-bark', 'dog-friend', 'puddle', 'lady', 'lady-angry', 'child', 'child-cry', 'pigeons', 'squirrel', 'food', 'cafe', 'flowers', 'gameshop', 'cat', 'cat-alert', 'shepherd', 'shepherd-angry', 'bone', 'stick', 'burger'];
-  var SP = {}, bg = new Image(), bg2 = new Image(), bg3 = new Image(), loaded = 0, assetsReady = false;
+  var SP = {}, bg = new Image(), bg2 = new Image(), bg3 = new Image(), bg4 = new Image(), bg5 = new Image(), loaded = 0, assetsReady = false;
   var startBtn = document.getElementById('startBtn');
 
   function onAsset() {
     loaded++;
-    if (loaded >= NAMES.length + 3) { assetsReady = true; startBtn.disabled = false; startBtn.textContent = "Let's go!"; }
+    if (loaded >= NAMES.length + 5) { assetsReady = true; startBtn.disabled = false; startBtn.textContent = "Let's go!"; }
   }
   NAMES.forEach(function (n) {
     var im = new Image();
     im.onload = im.onerror = function () { var scale = n === 'lady' ? 0.68 : 0.5; SP[n] = { img: im, w: (im.naturalWidth || 2) * scale, h: (im.naturalHeight || 2) * scale }; onAsset(); };
-    var fileMap = { pigeons: 'birds', food: 'street-food', flowers: 'flower-shop', gameshop: 'game-shop' };
+    var fileMap = { pigeons: 'pigeon-ground', food: 'street-food', flowers: 'flower-shop', gameshop: 'game-shop', burger: 'burger-stand', shepherd: 'german-shepherd' };
     im.src = 'assets/' + (fileMap[n] || n) + '.png';
   });
   bg.onload = bg.onerror = onAsset;
   bg.src = 'assets/city-reference.jpg';
-  [bg2, bg3].forEach(function(im, i){ im.onload = im.onerror = onAsset; im.src = 'assets/city-street-' + (i+2) + '.png'; });
+  [bg2, bg3, bg4, bg5].forEach(function(im, i){ im.onload = im.onerror = onAsset; im.src = 'assets/city-street-' + (i+2) + '.png'; });
 
   function rand(a, b) { return a + Math.random() * (b - a); }
   function ok(im) { return im && (im.tagName === 'CANVAS' || (im.complete && im.naturalWidth > 0)); }
@@ -481,7 +481,7 @@
       else { mollyAction = (t.type === 'lady' || t.type === 'child') ? 'molly-greet' : 'molly-leash'; mollyActionT = 0.85; gain(12); popup(DX, GROUND-180, 'Phew!', '#ffd166'); }
       t.passed = true;
     } else {
-      if (t.type === 'shop') { mollyAction = 'molly-sniff'; mollyActionT = 1.0; sniffs++; gain(25); sfx('sniffDone'); popup(DX, GROUND-205, 'New scent registered!', t.shop.color); burst(t.x+t.w/2, GROUND-120, t.shop.color, 14, 240, 100); }
+      if (t.type === 'shop') { mollyAction = 'molly-sniff'; mollyActionT = 1.0; sniffs++; gain(25); sfx('sniffDone'); popup(DX, GROUND-205, t.shop.label, t.shop.color); burst(t.x+t.w/2, GROUND-120, t.shop.color, 14, 240, 100); }
       else if (t.type === 'pigeons') { mollyAction = 'molly-leash'; mollyActionT = 0.75; gain(10); sfx('flap'); t.fly = true; t.ft = 0; burst(t.x+t.w/2, GROUND-40, '#c9cbd6', 12, 220, 160); }
       else if (t.type === 'squirrel') { mollyAction = 'molly-leash'; mollyActionT = 1.0; gain(25); sfx('squirrel'); t.chased = true; t.vx = 950; popup(DX, GROUND-160, 'Found it!', '#ffd166'); }
       else if (t.type === 'friend') { sfx('friend'); if (hearts < 3) hearts++; else gain(30); popup(DX, GROUND-160, 'Hello!', '#ff9aa2'); updateHud(); }
@@ -504,10 +504,10 @@
 
   /* ---------- world ---------- */
   var SHOPS = [
-    { sp: 'cafe', text: 'Coffee! +25', color: '#ffd166' },
-    { sp: 'flowers', text: 'Flowers! +25', color: '#ff8fb8' },
-    { sp: 'gameshop', text: 'Ice cream! +25', color: '#7fd1ff' },
-    { sp: 'burger', text: 'Burgers! +25', color: '#ff9f4d' }
+    { sp: 'cafe', label: '☕ Coffee!', color: '#ffd166' },
+    { sp: 'flowers', label: '🌸 Flowers!', color: '#ff8fb8' },
+    { sp: 'gameshop', label: '🍦 Ice cream!', color: '#7fd1ff' },
+    { sp: 'burger', label: '🍔 Burgers!', color: '#ff9f4d' }
   ];
   var COLLECT = {
     food: { pts: 10, text: 'Yum! +10', color: '#ffc933', snd: 'treat' },
@@ -582,30 +582,34 @@
         if (t.reaction) { t.reactionT -= dt; if (t.reactionT <= 0) { items.splice(i, 1); continue; } }
         if (t.x + t.w < -100 || t.x > W + 700) { items.splice(i, 1); continue; }
         if (t.resolved) continue;
-        var ty = t.type, warningRange = ty === 'lady' ? 370 : 230, inWindow = t.x < DX + warningRange && t.x + t.w > DX + 30;
+        var ty = t.type, warningRange = ty === 'lady' ? 370 : 260;
         var obstacle = ['puddle','lady','child','cat','shepherd'].indexOf(ty) >= 0;
         var pointsObject = ['food','bone','stick','pigeons','squirrel','friend','shop'].indexOf(ty) >= 0;
-        if (inWindow && (obstacle || pointsObject)) {
+        // Keep the correct button visible while the object approaches and until it has just passed Molly.
+        var inWindow = t.x < DX + warningRange && (t.x + t.w) > DX - 24;
+        var justPassed = t.x + t.w < DX - 24;
+        if (inWindow && !t.resolved && (obstacle || pointsObject)) {
           t.required = obstacle ? 'jump' : 'sniff';
-          t.deadline = t.x < DX - 18;
           if (!activeEvent || t.x < activeEvent.x) activeEvent = t;
         }
-        if (t.x + t.w < DX - 70 && !t.resolved) {
-          if (obstacle && invuln <= 0) {
-            t.resolved = true;
+        if (justPassed && !t.resolved) {
+          t.resolved = true;
+          if (obstacle) {
             var safeHeight = ty === 'puddle' ? 16 : ty === 'lady' ? 112 : ty === 'child' ? 92 : ty === 'cat' ? 58 : 92;
             if (h < safeHeight) {
-              if (ty === 'lady') { swapSprite(t, 'lady-angry'); t.reaction = true; t.reactionT = 1.25; hit('Hey!', '#ff9aa2', 'lady'); }
-              else if (ty === 'child') { swapSprite(t, 'child-cry'); t.reaction = true; t.reactionT = 1.25; hit('Oh no!', '#7fd1ff', 'child'); }
-              else if (ty === 'cat') { swapSprite(t, 'cat-alert'); t.reaction = true; t.reactionT = 1.25; hit('Hiss!', '#f29a3d', 'cat'); }
-              else if (ty === 'shepherd') { swapSprite(t, 'shepherd-angry'); t.reaction = true; t.reactionT = 1.25; hit('Woof!', '#d9a066', 'dog'); }
-              else { t.reaction = true; t.reactionT = 1.0; t.splashing = true; burst(t.x+t.w/2, GROUND-20, '#6cc3ff', 24, 300, 180); hit('Splash!', '#6cc3ff', 'splash'); }
+              // Always show the encounter's reaction. Invulnerability only suppresses repeat heart loss.
+              if (ty === 'lady') { swapSprite(t, 'lady-angry'); t.reaction = true; t.reactionT = 1.25; if (invuln <= 0) hit('Hey!', '#ff9aa2', 'lady'); }
+              else if (ty === 'child') { swapSprite(t, 'child-cry'); t.reaction = true; t.reactionT = 1.25; if (invuln <= 0) hit('Oh no!', '#7fd1ff', 'child'); }
+              else if (ty === 'cat') { swapSprite(t, 'cat-alert'); t.reaction = true; t.reactionT = 1.25; if (invuln <= 0) hit('Hiss!', '#f29a3d', 'cat'); }
+              else if (ty === 'shepherd') { swapSprite(t, 'shepherd-angry'); t.reaction = true; t.reactionT = 1.25; if (invuln <= 0) hit('Woof!', '#d9a066', 'dog'); }
+              else { t.reaction = true; t.reactionT = 1.0; t.splashing = true; burst(t.x+t.w/2, GROUND-20, '#6cc3ff', 24, 300, 180); if (invuln <= 0) hit('Splash!', '#6cc3ff', 'splash'); }
             } else { gain(6); popup(DX, GROUND-170, 'Close one!', '#fff'); }
-          } else if (pointsObject) { t.resolved = true; }
+          }
+          // Missed point opportunities simply pass by without awarding points.
         }
         if (ty === 'squirrel' && t.chased) { t.x += 120 * dt; }
       }
-      if (activeEvent && activeEvent.deadline) activeEvent = null;
+      if (activeEvent && activeEvent.resolved) activeEvent = null;
       setControlMode(activeEvent ? activeEvent.required : '');
       if (meters() !== lastM) { lastM = meters(); els.meters.textContent = lastM; }
     }
@@ -622,7 +626,8 @@
       ['#8bd7ff','#e7f6ff','#4d9dce','#22608b']
     ];
     var p = palettes[sceneIndex % palettes.length], g = ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,p[0]); g.addColorStop(.58,p[1]); g.addColorStop(1,p[2]); ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
-    var cityBg = sceneIndex === 0 ? bg : (sceneIndex === 1 ? bg2 : (sceneIndex === 2 ? bg3 : null));
+    var cityBackgrounds = [bg, bg2, bg3, bg4, bg5];
+    var cityBg = cityBackgrounds[sceneIndex % cityBackgrounds.length];
     if (cityBg && ok(cityBg)) {
       var iw = cityBg.naturalWidth * bgS, off = dist * 0.5, k0 = Math.floor(off / iw);
       for (var k = k0; k <= k0 + Math.ceil(W / iw) + 1; k++) { var x = k * iw - off; if (((k % 2)+2)%2===0) ctx.drawImage(cityBg,x,0,iw+1,H); else {ctx.save();ctx.translate(x+iw+1,0);ctx.scale(-1,1);ctx.drawImage(cityBg,0,0,iw+1,H);ctx.restore();} }
@@ -658,27 +663,23 @@
   function drawShop(t) {
     var sp = SP[t.sp]; if (!sp || !ok(sp.img)) return;
     shadow(t.x + t.w / 2, GROUND + 6, t.w * 0.42, 0.25);
-    ctx.save(); ctx.translate(t.x+sp.w/2, GROUND+2-sp.h/2+Math.sin(clock*2.5+t.x*.01)*2); ctx.rotate(Math.sin(clock*1.7+t.x*.01)*.012); ctx.drawImage(sp.img,-sp.w/2,-sp.h/2,sp.w,sp.h); ctx.restore();
+    // Shops are props on the pavement, not floating billboards.
+    ctx.save(); ctx.translate(t.x, GROUND + 2 - sp.h); ctx.rotate(Math.sin(clock*1.7+t.x*.01)*.006); ctx.drawImage(sp.img, 0, 0, sp.w, sp.h); ctx.restore();
     if (!t.done) scent(t);
   }
   function drawItem(t) {
     var sp = SP[t.sp]; if (!sp || !ok(sp.img)) return;
-    var y = GROUND + (t.type === 'puddle' ? 10 : 3), x = t.x, a = 1, ty = t.type;
-    if (ty === 'puddle' && t.splashing) { ctx.save(); ctx.strokeStyle = '#dff8ff'; ctx.lineWidth = 7; ctx.beginPath(); ctx.ellipse(x + t.w/2, GROUND-5, 28 + Math.sin(clock*18)*12, 8 + Math.sin(clock*18)*3, 0, 0, Math.PI*2); ctx.stroke(); ctx.restore(); }
-    if (ty === 'food' || ty === 'bone' || ty === 'stick') {
-      var fl = false;
-      y = GROUND - t.hs + 4;
-      shadow(x + t.w / 2, GROUND + 6, t.w * (fl ? 0.28 : 0.4), fl ? 0.16 : 0.25);
-    } else if (ty === 'pigeons') {
-      if (t.fly) { a = Math.max(0, 1 - t.ft / 0.9); y -= t.ft * 300; x += t.ft * 60; }
+    var x = t.x, ty = t.type, alpha = 1, lift = 0;
+    if (ty === 'pigeons') {
+      if (t.fly) { alpha = Math.max(0, 1 - t.ft / 0.9); lift = t.ft * 300; x += t.ft * 60; }
       else shadow(x + t.w / 2, GROUND + 6, t.w * 0.4, 0.22);
-    } else if (ty === 'friend') {
-      if (t.done) y -= Math.abs(Math.sin(clock * 11)) * 12;
-      shadow(x + t.w / 2, GROUND + 6, t.w * 0.4, 0.25);
-    } else if (ty !== 'puddle') {
-      shadow(x + t.w / 2, GROUND + 6, t.w * 0.4, 0.25);
+    } else if (ty === 'puddle') {
+      if (t.splashing) { ctx.save(); ctx.strokeStyle = '#dff8ff'; ctx.lineWidth = 7; ctx.beginPath(); ctx.ellipse(x + t.w/2, GROUND-5, 28 + Math.sin(clock*18)*12, 8 + Math.sin(clock*18)*3, 0, 0, Math.PI*2); ctx.stroke(); ctx.restore(); }
+    } else {
+      shadow(x + t.w / 2, GROUND + 6, t.w * 0.4, 0.24);
     }
-    var groundedHazard = ['puddle','lady','child','cat','shepherd'].indexOf(ty) >= 0; var bob = (groundedHazard || ['bone','stick','food','burger','squirrel','pigeons'].indexOf(ty)>=0) ? 0 : Math.sin(clock*3+x*.02)*1.5; var tilt = 0; ctx.save(); ctx.globalAlpha = a; ctx.translate(x+sp.w/2,y-sp.h/2+bob); ctx.rotate(tilt); ctx.drawImage(sp.img,-sp.w/2,-sp.h/2,sp.w,sp.h); ctx.restore(); ctx.globalAlpha = 1;
+    // All hazards and point objects share the same ground baseline. Only a pigeon flies away after being investigated.
+    ctx.save(); ctx.globalAlpha = alpha; ctx.drawImage(sp.img, x, GROUND + 3 - sp.h - lift, sp.w, sp.h); ctx.restore();
   }
   function drawDog() {
     var key = 'molly-walk', onG = h <= 1;
